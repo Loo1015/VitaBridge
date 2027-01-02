@@ -301,4 +301,19 @@ class VitaBridgeDeviceTileCatalogTest : TestBase() {
         assertFalse(DeviceTileId.APPS in defaults)
         assertEquals(listOf(DeviceTileId.DEVICE_DETAILS), defaults)
     }
+
+    @Test
+    fun newHardwareSettingShortcutsHaveExpectedCategories() {
+        assertEquals(6, VitaBridgeDeviceTileCatalog.MAX_TILES)
+        assertEquals(4, VitaBridgeDeviceTileCatalog.DEFAULT_WEARABLE_TILES)
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DEVICE_WIDGETS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.CALENDAR_SYNC))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WORLD_CLOCKS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.CONTACTS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DISPLAY_SETTINGS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.HEALTH_SETTINGS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WORKOUT_SETTINGS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.AUDIO_SETTINGS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WORKOUT_TEMPLATES))
+    }
 }

@@ -80,6 +80,26 @@ class VitaBridgeStitchedGeometryTest {
     }
 
     @Test
+    fun fiveAndSixTilesFollowTwoColumnStitchedRules() {
+        assertEquals(6, VitaBridgeStitchedGeometry.MAX_TILE_SLOTS)
+
+        val five = VitaBridgeStitchedGeometry.tileGridSlots(count = 5, editing = false)
+        assertEquals(listOf(1, 1, 1, 1, 2), five.map { it.span })
+        assertEquals(VitaBridgeStitchedGeometry.BOTTOM_CORNERS, five[4].corners)
+
+        val six = VitaBridgeStitchedGeometry.tileGridSlots(count = 6, editing = false)
+        assertEquals(listOf(1, 1, 1, 1, 1, 1), six.map { it.span })
+        assertEquals(VitaBridgeStitchedGeometry.BOTTOM_LEFT_CORNERS, six[4].corners)
+        assertEquals(VitaBridgeStitchedGeometry.BOTTOM_RIGHT_CORNERS, six[5].corners)
+
+        val editSix = VitaBridgeStitchedGeometry.tileGridSlots(count = 4, editing = true)
+        assertEquals(6, editSix.size)
+        assertEquals(listOf(1, 1, 1, 1, 1, 1), editSix.map { it.span })
+        assertEquals(VitaBridgeStitchedGeometry.BOTTOM_LEFT_CORNERS, editSix[4].corners)
+        assertEquals(VitaBridgeStitchedGeometry.BOTTOM_RIGHT_CORNERS, editSix[5].corners)
+    }
+
+    @Test
     fun nonLastSectionKeepsAllTileCornersInner() {
         val slots = VitaBridgeStitchedGeometry.tileGridSlots(count = 2, editing = false, isLastSection = false)
         assertEquals(VitaBridgeStitchedGeometry.MID_CORNERS, slots[0].corners)

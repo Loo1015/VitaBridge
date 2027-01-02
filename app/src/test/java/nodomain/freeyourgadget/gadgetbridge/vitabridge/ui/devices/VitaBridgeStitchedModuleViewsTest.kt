@@ -103,6 +103,35 @@ class VitaBridgeStitchedModuleViewsTest {
     }
 
     @Test
+    fun fiveTileGridAndSixSlotEditModeRenderCleanly() {
+        val context = ctx()
+        val colors = VitaBridgeDeviceSurfaceTheme.resolve(context, DeviceSurfaceCategory.WEARABLE)
+        val fiveGrid = VitaBridgeStitchedModuleViews.buildStitchedTileGrid(
+            context = context,
+            tiles = sampleTiles(5),
+            editing = false,
+            maxSlots = 6,
+            isLastSection = true,
+            colors = colors,
+            callbacks = noopCallbacks(),
+        )!!
+        val fiveLm = fiveGrid.layoutManager as GridLayoutManager
+        assertEquals(5, fiveGrid.adapter!!.itemCount)
+        assertEquals(2, fiveLm.spanSizeLookup.getSpanSize(4))
+
+        val editSixGrid = VitaBridgeStitchedModuleViews.buildStitchedTileGrid(
+            context = context,
+            tiles = sampleTiles(4),
+            editing = true,
+            maxSlots = 6,
+            isLastSection = true,
+            colors = colors,
+            callbacks = noopCallbacks(),
+        )!!
+        assertEquals(6, editSixGrid.adapter!!.itemCount)
+    }
+
+    @Test
     fun toggleGroupSegmentsCenterIconAndLabelHorizontally() {
         val context = ctx()
         val colors = VitaBridgeDeviceSurfaceTheme.resolve(context, DeviceSurfaceCategory.AUDIO)

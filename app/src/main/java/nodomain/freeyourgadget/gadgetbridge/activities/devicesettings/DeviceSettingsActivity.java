@@ -65,6 +65,18 @@ public class DeviceSettingsActivity extends AbstractSettingsActivityV2 {
         context.startActivity(intent);
     }
 
+    /**
+     * Opens a specific device settings sub-screen directly by its screen key.
+     */
+    public static void startScreen(@NonNull final Context context, @NonNull final GBDevice device, @NonNull final String screenKey) {
+        final Intent intent = newIntent(context, device);
+        intent.putExtra(EXTRA_PREF_SCREEN, screenKey);
+        if (!(context instanceof android.app.Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        context.startActivity(intent);
+    }
+
     private static Intent newIntent(@NonNull final Context context, @NonNull final GBDevice device) {
         final Intent intent = new Intent(context, DeviceSettingsActivity.class);
         intent.putExtra(GBDevice.EXTRA_DEVICE, device);

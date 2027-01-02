@@ -64,8 +64,10 @@ class VitaBridgeDeviceTileEditStateTest : TestBase() {
 
         state.start(addr, listOf(DeviceTileId.ALARMS, DeviceTileId.WATCHFACES, DeviceTileId.FIND_DEVICE))
         assertTrue(state.add(addr, DeviceTileId.BATTERY))
-        assertFalse(state.add(addr, DeviceTileId.SYNC_NOW)) // capped at 4
-        assertTrue(state.move(addr, 3, 0))
+        assertTrue(state.add(addr, DeviceTileId.SYNC_NOW))
+        assertTrue(state.add(addr, DeviceTileId.HEART_RATE))
+        assertFalse(state.add(addr, DeviceTileId.REMINDERS)) // capped at 6
+        assertTrue(state.move(addr, 5, 0))
         assertNull(store.loadSelection(addr)) // not persisted until finish
 
         state.discard(addr)

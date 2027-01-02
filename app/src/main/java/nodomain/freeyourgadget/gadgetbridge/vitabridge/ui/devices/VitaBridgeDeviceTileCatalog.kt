@@ -26,10 +26,16 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.CalendarSelectionActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
+import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureContacts
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders
+import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureWorldClocks
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
+import nodomain.freeyourgadget.gadgetbridge.activities.widgets.WidgetScreensListActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.workouts.templates.WorkoutTemplateListActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.DefaultDeviceCardItems
@@ -57,6 +63,15 @@ enum class DeviceTileId(val key: String) {
     SCALE_POWER("scale_power"),
     APPS("apps"),
     CALIBRATION("calibration"),
+    DEVICE_WIDGETS("device_widgets"),
+    CALENDAR_SYNC("calendar_sync"),
+    WORLD_CLOCKS("world_clocks"),
+    CONTACTS("contacts"),
+    DISPLAY_SETTINGS("display_settings"),
+    HEALTH_SETTINGS("health_settings"),
+    WORKOUT_SETTINGS("workout_settings"),
+    AUDIO_SETTINGS("audio_settings"),
+    WORKOUT_TEMPLATES("workout_templates"),
     DEVICE_SETTINGS("device_settings"),
     DEVICE_DETAILS("device_details"),
     DIAGNOSTICS("diagnostics");
@@ -145,7 +160,7 @@ class DeviceTileSnapshot internal constructor(
         val cap = when {
             category == DeviceSurfaceCategory.SCALE -> 2
             category == DeviceSurfaceCategory.AUDIO && hasInlineSections -> 2
-            else -> VitaBridgeDeviceTileCatalog.MAX_TILES
+            else -> VitaBridgeDeviceTileCatalog.DEFAULT_WEARABLE_TILES
         }
         val picks = ArrayList<DeviceTileId>(cap)
         for (id in preferredOrder) {
@@ -249,6 +264,7 @@ class DeviceTileSnapshot internal constructor(
 object VitaBridgeDeviceTileCatalog {
     private val LOG = LoggerFactory.getLogger(VitaBridgeDeviceTileCatalog::class.java)
     const val MAX_TILES = VitaBridgeStitchedGeometry.MAX_TILE_SLOTS
+    const val DEFAULT_WEARABLE_TILES = 4
 
     private val DEFINITIONS: List<DeviceTileDefinition> = listOf(
         DeviceTileDefinition(
@@ -493,6 +509,152 @@ object VitaBridgeDeviceTileCatalog {
             },
         ),
         DeviceTileDefinition(
+            id = DeviceTileId.DEVICE_WIDGETS,
+            titleRes = R.string.vb_devices_tiles_widgets,
+            defaultSubtitleRes = R.string.vb_devices_tiles_widgets_sub,
+            iconRes = R.drawable.ic_dashboard,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DEVICE_WIDGETS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.getWidgetManager(device) != null
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, WidgetScreensListActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.CALENDAR_SYNC,
+            titleRes = R.string.vb_devices_tiles_calendar,
+            defaultSubtitleRes = R.string.vb_devices_tiles_calendar_sub,
+            iconRes = R.drawable.ic_vb_cal,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.CALENDAR_SYNC, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.supportsCalendarEvents(device) ||
+                        hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.CALENDAR)
+                }
+            },
+            execute = { ctx, device ->
+                if (hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.CALENDAR)) {
+                    DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.CALENDAR.key)
+                } else {
+                    startActivity(ctx, Intent(ctx, CalendarSelectionActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                }
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WORLD_CLOCKS,
+            titleRes = R.string.vb_devices_tiles_world_clocks,
+            defaultSubtitleRes = R.string.vb_devices_tiles_world_clocks_sub,
+            iconRes = R.drawable.ic_timer,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.WORLD_CLOCKS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.worldClocksSlotCount > 0
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, ConfigureWorldClocks::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.CONTACTS,
+            titleRes = R.string.vb_devices_tiles_contacts,
+            defaultSubtitleRes = R.string.vb_devices_tiles_contacts_sub,
+            iconRes = R.drawable.ic_vb_person,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.CONTACTS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.getContactsSlotCount(device) > 0
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, ConfigureContacts::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DISPLAY_SETTINGS,
+            titleRes = R.string.vb_devices_tiles_display_settings,
+            defaultSubtitleRes = R.string.vb_devices_tiles_display_settings_sub,
+            iconRes = R.drawable.ic_device_display,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DISPLAY_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.DISPLAY)
+                }
+            },
+            execute = { ctx, device ->
+                DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.DISPLAY.key)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.HEALTH_SETTINGS,
+            titleRes = R.string.vb_devices_tiles_health_settings,
+            defaultSubtitleRes = R.string.vb_devices_tiles_health_settings_sub,
+            iconRes = R.drawable.ic_vb_heart,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.HEALTH_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.HEALTH)
+                }
+            },
+            execute = { ctx, device ->
+                DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.HEALTH.key)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WORKOUT_SETTINGS,
+            titleRes = R.string.vb_devices_tiles_workout_settings,
+            defaultSubtitleRes = R.string.vb_devices_tiles_workout_settings_sub,
+            iconRes = R.drawable.ic_vb_run,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.WORKOUT_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.WORKOUT)
+                }
+            },
+            execute = { ctx, device ->
+                DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.WORKOUT.key)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.AUDIO_SETTINGS,
+            titleRes = R.string.vb_devices_tiles_audio_settings,
+            defaultSubtitleRes = R.string.vb_devices_tiles_audio_settings_sub,
+            iconRes = R.drawable.ic_vb_headphones,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.AUDIO_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.AUDIO) ||
+                        hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.SOUND)
+                }
+            },
+            execute = { ctx, device ->
+                val target = if (hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.AUDIO)) {
+                    DeviceSpecificSettingsScreen.AUDIO.key
+                } else {
+                    DeviceSpecificSettingsScreen.SOUND.key
+                }
+                DeviceSettingsActivity.startScreen(ctx, device, target)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WORKOUT_TEMPLATES,
+            titleRes = R.string.vb_devices_tiles_workout_templates,
+            defaultSubtitleRes = R.string.vb_devices_tiles_workout_templates_sub,
+            iconRes = R.drawable.ic_vb_chart,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.WORKOUT_TEMPLATES, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.getWorkoutTemplateSpec(device) != null
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, WorkoutTemplateListActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
             id = DeviceTileId.DEVICE_SETTINGS,
             titleRes = R.string.vb_devices_hardware_settings,
             defaultSubtitleRes = R.string.vb_devices_hardware_hint,
@@ -550,9 +712,18 @@ object VitaBridgeDeviceTileCatalog {
         DeviceTileId.SYNC_NOW,
         DeviceTileId.HEART_RATE,
         DeviceTileId.WAKE_SCALE,
-        DeviceTileId.REMINDERS -> DeviceTileCategory.QUICK_ACTIONS
+        DeviceTileId.REMINDERS,
+        DeviceTileId.DEVICE_WIDGETS,
+        DeviceTileId.CALENDAR_SYNC,
+        DeviceTileId.WORLD_CLOCKS,
+        DeviceTileId.CONTACTS -> DeviceTileCategory.QUICK_ACTIONS
 
         DeviceTileId.DEVICE_SETTINGS,
+        DeviceTileId.DISPLAY_SETTINGS,
+        DeviceTileId.HEALTH_SETTINGS,
+        DeviceTileId.WORKOUT_SETTINGS,
+        DeviceTileId.AUDIO_SETTINGS,
+        DeviceTileId.WORKOUT_TEMPLATES,
         DeviceTileId.SCALE_POWER,
         DeviceTileId.CALIBRATION,
         DeviceTileId.APPS,

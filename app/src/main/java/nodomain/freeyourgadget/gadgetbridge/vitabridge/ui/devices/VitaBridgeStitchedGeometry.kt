@@ -28,7 +28,7 @@ object VitaBridgeStitchedGeometry {
     const val OUTER_RADIUS_DP = 22f
     const val INNER_RADIUS_DP = 6f
     const val SEAM_DP = 3
-    const val MAX_TILE_SLOTS = 4
+    const val MAX_TILE_SLOTS = 6
 
     data class StitchedCorners(
         val topLeftDp: Float,

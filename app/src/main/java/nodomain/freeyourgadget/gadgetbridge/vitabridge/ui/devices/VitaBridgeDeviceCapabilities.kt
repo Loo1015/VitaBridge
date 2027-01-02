@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices
 
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 
 /** Shared capability helpers for the Devices tab and device settings entry points. */
@@ -31,4 +32,13 @@ internal fun hasDeviceSpecificSettings(device: GBDevice): Boolean {
     return hasDeviceOptions ||
         coordinator.supportedDeviceSpecificAuthenticationSettings?.isNotEmpty() == true ||
         coordinator.supportedDeviceSpecificConnectionSettings.isNotEmpty()
+}
+
+internal fun hasDeviceSettingsScreen(device: GBDevice, screen: DeviceSpecificSettingsScreen): Boolean {
+    val coordinator = device.deviceCoordinator
+    val spec = coordinator.getDeviceSettings(device)
+    if (spec?.findScreen(screen.key) != null) return true
+    return coordinator.getDeviceSpecificSettings(device)
+        ?.getScreen(screen.key)
+        ?.any { it != screen.xml } == true
 }
