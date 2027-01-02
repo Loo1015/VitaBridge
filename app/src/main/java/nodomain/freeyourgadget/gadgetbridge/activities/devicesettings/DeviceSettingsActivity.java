@@ -21,6 +21,7 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.preference.PreferenceFragmentCompat;
 
 import com.bytehamster.lib.preferencesearch.SearchPreferenceResult;
@@ -62,6 +63,9 @@ public class DeviceSettingsActivity extends AbstractSettingsActivityV2 {
             intent.putExtra(EXTRA_PREF_SCREEN, spec.findScreenKeyForPreference(prefKey));
         }
         intent.putExtra(EXTRA_PREF_HIGHLIGHT, prefKey);
+        if (!(context instanceof android.app.Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
         context.startActivity(intent);
     }
 
@@ -69,8 +73,20 @@ public class DeviceSettingsActivity extends AbstractSettingsActivityV2 {
      * Opens a specific device settings sub-screen directly by its screen key.
      */
     public static void startScreen(@NonNull final Context context, @NonNull final GBDevice device, @NonNull final String screenKey) {
+        startScreen(context, device, screenKey, null);
+    }
+
+    /**
+     * Opens a specific device settings sub-screen directly by its screen key, optionally
+     * highlighting {@code highlightPrefKey} inside that screen.
+     */
+    public static void startScreen(@NonNull final Context context, @NonNull final GBDevice device,
+                                   @NonNull final String screenKey, @Nullable final String highlightPrefKey) {
         final Intent intent = newIntent(context, device);
         intent.putExtra(EXTRA_PREF_SCREEN, screenKey);
+        if (highlightPrefKey != null && !highlightPrefKey.isEmpty()) {
+            intent.putExtra(EXTRA_PREF_HIGHLIGHT, highlightPrefKey);
+        }
         if (!(context instanceof android.app.Activity)) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }

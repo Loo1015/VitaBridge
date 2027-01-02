@@ -32,13 +32,23 @@ import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureContacts
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureWorldClocks
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
+import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notifications.AppSpecificNotificationSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.audiorecordings.AudioRecordingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
+import nodomain.freeyourgadget.gadgetbridge.activities.files.FtpFileBrowserActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.heartratezones.HeartRateSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.loyaltycards.LoyaltyCardsSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.loyaltycards.LoyaltyCardsSettingsConst
+import nodomain.freeyourgadget.gadgetbridge.activities.multipoint.MultipointPairingActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.musicmanager.MusicManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.widgets.WidgetScreensListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.workouts.templates.WorkoutTemplateListActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.DefaultDeviceCardItems
+import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiConst
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
@@ -72,6 +82,18 @@ enum class DeviceTileId(val key: String) {
     WORKOUT_SETTINGS("workout_settings"),
     AUDIO_SETTINGS("audio_settings"),
     WORKOUT_TEMPLATES("workout_templates"),
+    DISPLAY_ITEMS("display_items"),
+    DEVICE_NOTIFICATIONS("device_notifications"),
+    WEATHER_SETTINGS("weather_settings"),
+    TOUCH_CONTROLS("touch_controls"),
+    MULTIPOINT("multipoint"),
+    MUSIC_MANAGER("music_manager"),
+    LOYALTY_CARDS("loyalty_cards"),
+    AUDIO_RECORDINGS("audio_recordings"),
+    HR_ZONES("hr_zones"),
+    PER_APP_NOTIFICATIONS("per_app_notifications"),
+    DATE_TIME("date_time"),
+    FILE_BROWSER("file_browser"),
     DEVICE_SETTINGS("device_settings"),
     DEVICE_DETAILS("device_details"),
     DIAGNOSTICS("diagnostics");
@@ -265,6 +287,20 @@ object VitaBridgeDeviceTileCatalog {
     private val LOG = LoggerFactory.getLogger(VitaBridgeDeviceTileCatalog::class.java)
     const val MAX_TILES = VitaBridgeStitchedGeometry.MAX_TILE_SLOTS
     const val DEFAULT_WEARABLE_TILES = 4
+
+    private val AUDIO_SCREEN_CANDIDATES = listOf(
+        DeviceSpecificSettingsScreen.AUDIO.key,
+        "pref_soundcore_audio",
+        DeviceSpecificSettingsScreen.SOUND.key,
+    )
+    private val NOTIFICATIONS_SCREEN_CANDIDATES = listOf(
+        DeviceSpecificSettingsScreen.NOTIFICATIONS.key,
+        DeviceSpecificSettingsScreen.CALLS_AND_NOTIFICATIONS.key,
+    )
+    private val TOUCH_SCREEN_CANDIDATES = listOf(
+        DeviceSpecificSettingsScreen.TOUCH_OPTIONS.key,
+        "pref_soundcore_touch_options",
+    )
 
     private val DEFINITIONS: List<DeviceTileDefinition> = listOf(
         DeviceTileDefinition(
@@ -515,7 +551,8 @@ object VitaBridgeDeviceTileCatalog {
             iconRes = R.drawable.ic_dashboard,
             probe = { device ->
                 probeCapability(device, DeviceTileId.DEVICE_WIDGETS, treatFalseAsUnknownWhenOffline = false) {
-                    device.deviceCoordinator.getWidgetManager(device) != null
+                    device.deviceCoordinator.supportsWidgets(device) &&
+                        device.deviceCoordinator.getWidgetManager(device) != null
                 }
             },
             execute = { ctx, device ->
@@ -595,11 +632,12 @@ object VitaBridgeDeviceTileCatalog {
             iconRes = R.drawable.ic_vb_heart,
             probe = { device ->
                 probeCapability(device, DeviceTileId.HEALTH_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
-                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.HEALTH)
+                    resolveHealthSettingsScreenKey(device) != null
                 }
             },
             execute = { ctx, device ->
-                DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.HEALTH.key)
+                val target = resolveHealthSettingsScreenKey(device) ?: return@DeviceTileDefinition false
+                DeviceSettingsActivity.startScreen(ctx, device, target)
                 true
             },
         ),
@@ -625,16 +663,11 @@ object VitaBridgeDeviceTileCatalog {
             iconRes = R.drawable.ic_vb_headphones,
             probe = { device ->
                 probeCapability(device, DeviceTileId.AUDIO_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
-                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.AUDIO) ||
-                        hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.SOUND)
+                    resolveDeviceSettingsScreenKey(device, AUDIO_SCREEN_CANDIDATES) != null
                 }
             },
             execute = { ctx, device ->
-                val target = if (hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.AUDIO)) {
-                    DeviceSpecificSettingsScreen.AUDIO.key
-                } else {
-                    DeviceSpecificSettingsScreen.SOUND.key
-                }
+                val target = resolveDeviceSettingsScreenKey(device, AUDIO_SCREEN_CANDIDATES) ?: return@DeviceTileDefinition false
                 DeviceSettingsActivity.startScreen(ctx, device, target)
                 true
             },
@@ -651,6 +684,202 @@ object VitaBridgeDeviceTileCatalog {
             },
             execute = { ctx, device ->
                 startActivity(ctx, Intent(ctx, WorkoutTemplateListActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DISPLAY_ITEMS,
+            titleRes = R.string.vb_devices_tiles_display_items,
+            defaultSubtitleRes = R.string.vb_devices_tiles_display_items_sub,
+            iconRes = R.drawable.ic_vb_edit,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DISPLAY_ITEMS, treatFalseAsUnknownWhenOffline = false) {
+                    resolveDevicePreferenceTarget(device, HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE, "display_items") != null
+                }
+            },
+            execute = { ctx, device ->
+                val (screenKey, prefKey) = resolveDevicePreferenceTarget(
+                    device,
+                    HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE,
+                    "display_items",
+                ) ?: return@DeviceTileDefinition false
+                if (screenKey != null) {
+                    DeviceSettingsActivity.startScreen(ctx, device, screenKey, prefKey)
+                } else {
+                    DeviceSettingsActivity.start(ctx, device, prefKey)
+                }
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DEVICE_NOTIFICATIONS,
+            titleRes = R.string.vb_devices_tiles_device_notifications,
+            defaultSubtitleRes = R.string.vb_devices_tiles_device_notifications_sub,
+            iconRes = R.drawable.ic_notifications,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DEVICE_NOTIFICATIONS, treatFalseAsUnknownWhenOffline = false) {
+                    resolveDeviceSettingsScreenKey(device, NOTIFICATIONS_SCREEN_CANDIDATES) != null
+                }
+            },
+            execute = { ctx, device ->
+                val target = resolveDeviceSettingsScreenKey(device, NOTIFICATIONS_SCREEN_CANDIDATES)
+                    ?: return@DeviceTileDefinition false
+                DeviceSettingsActivity.startScreen(ctx, device, target)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WEATHER_SETTINGS,
+            titleRes = R.string.vb_devices_tiles_weather,
+            defaultSubtitleRes = R.string.vb_devices_tiles_weather_sub,
+            iconRes = R.drawable.ic_wb_sunny,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.WEATHER_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.supportsWeather(device)
+                }
+            },
+            execute = { ctx, _ ->
+                startActivity(ctx, VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_WEATHER))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.TOUCH_CONTROLS,
+            titleRes = R.string.vb_devices_tiles_touch_controls,
+            defaultSubtitleRes = R.string.vb_devices_tiles_touch_controls_sub,
+            iconRes = R.drawable.ic_touch,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.TOUCH_CONTROLS, treatFalseAsUnknownWhenOffline = false) {
+                    resolveDeviceSettingsScreenKey(device, TOUCH_SCREEN_CANDIDATES) != null
+                }
+            },
+            execute = { ctx, device ->
+                val target = resolveDeviceSettingsScreenKey(device, TOUCH_SCREEN_CANDIDATES)
+                    ?: return@DeviceTileDefinition false
+                DeviceSettingsActivity.startScreen(ctx, device, target)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.MULTIPOINT,
+            titleRes = R.string.vb_devices_tiles_multipoint,
+            defaultSubtitleRes = R.string.vb_devices_tiles_multipoint_sub,
+            iconRes = R.drawable.ic_mtu,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.MULTIPOINT, treatFalseAsUnknownWhenOffline = false) {
+                    hasDevicePreferenceKey(device, DeviceSettingsPreferenceConst.PREF_MULTIPOINT)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, MultipointPairingActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.MUSIC_MANAGER,
+            titleRes = R.string.vb_devices_tiles_music_manager,
+            defaultSubtitleRes = R.string.vb_devices_tiles_music_manager_sub,
+            iconRes = R.drawable.ic_music_note,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.MUSIC_MANAGER, treatFalseAsUnknownWhenOffline = false) {
+                    hasDevicePreferenceKey(device, DeviceSettingsPreferenceConst.PREF_MUSIC_MANAGEMENT)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, MusicManagerActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.LOYALTY_CARDS,
+            titleRes = R.string.vb_devices_tiles_loyalty_cards,
+            defaultSubtitleRes = R.string.vb_devices_tiles_loyalty_cards_sub,
+            iconRes = R.drawable.ic_loyalty,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.LOYALTY_CARDS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.supportsLoyaltyCards(device) ||
+                        hasDevicePreferenceKey(device, LoyaltyCardsSettingsConst.PREF_KEY_LOYALTY_CARDS)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, LoyaltyCardsSettingsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.AUDIO_RECORDINGS,
+            titleRes = R.string.vb_devices_tiles_audio_recordings,
+            defaultSubtitleRes = R.string.vb_devices_tiles_audio_recordings_sub,
+            iconRes = R.drawable.ic_microphone,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.AUDIO_RECORDINGS, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.supportsAudioRecordings(device) ||
+                        hasDevicePreferenceKey(device, "pref_key_audio_recordings")
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, AudioRecordingsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.HR_ZONES,
+            titleRes = R.string.vb_devices_tiles_hr_zones,
+            defaultSubtitleRes = R.string.vb_devices_tiles_hr_zones_sub,
+            iconRes = R.drawable.ic_vb_heart,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.HR_ZONES, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.getHeartRateZonesSpec(device) != null ||
+                        hasDevicePreferenceKey(device, "pref_perform_heart_rate_settings")
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, HeartRateSettingsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.PER_APP_NOTIFICATIONS,
+            titleRes = R.string.vb_devices_tiles_per_app_notifications,
+            defaultSubtitleRes = R.string.vb_devices_tiles_per_app_notifications_sub,
+            iconRes = R.drawable.ic_notifications_active,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.PER_APP_NOTIFICATIONS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDevicePreferenceKey(device, DeviceSettingsPreferenceConst.PREFS_PER_APP_NOTIFICATION_SETTINGS)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, AppSpecificNotificationSettingsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DATE_TIME,
+            titleRes = R.string.vb_devices_tiles_date_time,
+            defaultSubtitleRes = R.string.vb_devices_tiles_date_time_sub,
+            iconRes = R.drawable.ic_timer,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DATE_TIME, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.DATE_TIME)
+                }
+            },
+            execute = { ctx, device ->
+                DeviceSettingsActivity.startScreen(ctx, device, DeviceSpecificSettingsScreen.DATE_TIME.key)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.FILE_BROWSER,
+            titleRes = R.string.vb_devices_tiles_file_browser,
+            defaultSubtitleRes = R.string.vb_devices_tiles_file_browser_sub,
+            iconRes = R.drawable.ic_folder,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.FILE_BROWSER, treatFalseAsUnknownWhenOffline = false) {
+                    hasDevicePreferenceKey(device, DeviceSettingsPreferenceConst.FTP_SERVER_BROWSE)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, FtpFileBrowserActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
                 true
             },
         ),
@@ -716,7 +945,15 @@ object VitaBridgeDeviceTileCatalog {
         DeviceTileId.DEVICE_WIDGETS,
         DeviceTileId.CALENDAR_SYNC,
         DeviceTileId.WORLD_CLOCKS,
-        DeviceTileId.CONTACTS -> DeviceTileCategory.QUICK_ACTIONS
+        DeviceTileId.CONTACTS,
+        DeviceTileId.DISPLAY_ITEMS,
+        DeviceTileId.DEVICE_NOTIFICATIONS,
+        DeviceTileId.WEATHER_SETTINGS,
+        DeviceTileId.TOUCH_CONTROLS,
+        DeviceTileId.MULTIPOINT,
+        DeviceTileId.MUSIC_MANAGER,
+        DeviceTileId.LOYALTY_CARDS,
+        DeviceTileId.AUDIO_RECORDINGS -> DeviceTileCategory.QUICK_ACTIONS
 
         DeviceTileId.DEVICE_SETTINGS,
         DeviceTileId.DISPLAY_SETTINGS,
@@ -724,6 +961,10 @@ object VitaBridgeDeviceTileCatalog {
         DeviceTileId.WORKOUT_SETTINGS,
         DeviceTileId.AUDIO_SETTINGS,
         DeviceTileId.WORKOUT_TEMPLATES,
+        DeviceTileId.HR_ZONES,
+        DeviceTileId.PER_APP_NOTIFICATIONS,
+        DeviceTileId.DATE_TIME,
+        DeviceTileId.FILE_BROWSER,
         DeviceTileId.SCALE_POWER,
         DeviceTileId.CALIBRATION,
         DeviceTileId.APPS,

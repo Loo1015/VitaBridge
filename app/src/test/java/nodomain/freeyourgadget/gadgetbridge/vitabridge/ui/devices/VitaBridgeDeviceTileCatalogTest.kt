@@ -20,11 +20,13 @@ import android.content.Context
 import org.robolectric.RuntimeEnvironment
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.devices.test.TestDeviceConst
 import nodomain.freeyourgadget.gadgetbridge.devices.test.TestFeature
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiPreferences
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.countConfiguredAlarms
 import org.junit.Assert.assertEquals
@@ -315,5 +317,82 @@ class VitaBridgeDeviceTileCatalogTest : TestBase() {
         assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WORKOUT_SETTINGS))
         assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.AUDIO_SETTINGS))
         assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WORKOUT_TEMPLATES))
+    }
+
+    @Test
+    fun allNewTilesHaveExpectedCategories() {
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DISPLAY_ITEMS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DEVICE_NOTIFICATIONS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.WEATHER_SETTINGS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.TOUCH_CONTROLS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.MULTIPOINT))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.MUSIC_MANAGER))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.LOYALTY_CARDS))
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.AUDIO_RECORDINGS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.HR_ZONES))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.PER_APP_NOTIFICATIONS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DATE_TIME))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.FILE_BROWSER))
+    }
+
+    @Test
+    fun xiaomiBand8ProProbesWidgetsDisplayItemsAndHealthAccurately() {
+        val addr = "20:00:00:00:00:88"
+        val device = GBDevice(addr, "Xiaomi Smart Band 8 Pro", null, null, DeviceType.MIBAND8PRO).apply {
+            state = GBDevice.State.INITIALIZED
+        }
+        val prefs = GBApplication.getDeviceSpecificSharedPrefs(addr)
+        try {
+            prefs.edit().clear().putBoolean(XiaomiPreferences.FEAT_WIDGETS, false).commit()
+            assertEquals(
+                DeviceTileAvailability.UNSUPPORTED,
+                VitaBridgeDeviceTileCatalog.snapshot(device).status(DeviceTileId.DEVICE_WIDGETS)?.availability,
+            )
+
+            prefs.edit()
+                .putBoolean(XiaomiPreferences.FEAT_WIDGETS, true)
+                .putBoolean(XiaomiPreferences.FEAT_DISPLAY_ITEMS, true)
+                .commit()
+            val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DEVICE_WIDGETS)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DISPLAY_ITEMS)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.HEALTH_SETTINGS)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DEVICE_NOTIFICATIONS)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.CALENDAR_SYNC)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.WEATHER_SETTINGS)?.availability)
+            assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DATE_TIME)?.availability)
+            assertEquals(DeviceTileAvailability.UNSUPPORTED, snapshot.status(DeviceTileId.TOUCH_CONTROLS)?.availability)
+            assertEquals(DeviceTileAvailability.UNSUPPORTED, snapshot.status(DeviceTileId.MULTIPOINT)?.availability)
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun soundcoreSportX20ProbesEarbudShortcutsAccurately() {
+        val device = GBDevice("20:00:00:00:00:89", "soundcore Sport X20", null, null, DeviceType.SOUNDCORE_SPORT_X20).apply {
+            state = GBDevice.State.INITIALIZED
+        }
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.TOUCH_CONTROLS)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.MULTIPOINT)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.AUDIO_SETTINGS)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DEVICE_NOTIFICATIONS)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.FIND_DEVICE)?.availability)
+        assertEquals(DeviceTileAvailability.UNSUPPORTED, snapshot.status(DeviceTileId.DISPLAY_ITEMS)?.availability)
+        assertEquals(DeviceTileAvailability.UNSUPPORTED, snapshot.status(DeviceTileId.DEVICE_WIDGETS)?.availability)
+        assertEquals(DeviceTileAvailability.UNSUPPORTED, snapshot.status(DeviceTileId.HR_ZONES)?.availability)
+    }
+
+    @Test
+    fun garminFenix7ProbesXmlScreenCalendarAndNotifications() {
+        val device = GBDevice("20:00:00:00:00:90", "fenix 7", null, null, DeviceType.GARMIN_FENIX_7).apply {
+            state = GBDevice.State.INITIALIZED
+        }
+        assertTrue(hasDeviceSettingsScreen(device, DeviceSpecificSettingsScreen.CALENDAR))
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.CALENDAR_SYNC)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DEVICE_NOTIFICATIONS)?.availability)
+        assertEquals(DeviceTileAvailability.AVAILABLE, snapshot.status(DeviceTileId.DATE_TIME)?.availability)
     }
 }
