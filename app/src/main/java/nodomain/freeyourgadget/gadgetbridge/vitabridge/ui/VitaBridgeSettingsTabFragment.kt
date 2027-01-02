@@ -532,9 +532,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             getString(R.string.vb_settings_more_display_title),
             getString(R.string.vb_settings_more_display_collapsed),
             expanded = moreDisplayExpanded,
+            body = group,
         ) { expanded ->
             moreDisplayExpanded = expanded
-            group.isVisible = expanded
         }
         page.divider(group)
         val dark = page.isDark

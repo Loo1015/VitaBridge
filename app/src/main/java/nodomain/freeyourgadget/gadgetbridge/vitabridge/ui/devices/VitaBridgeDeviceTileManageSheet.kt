@@ -30,6 +30,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMotion
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
@@ -102,8 +103,7 @@ object VitaBridgeDeviceTileManageSheet {
                         showChevron = false,
                     ) {
                         val open = !body.isVisible
-                        body.isVisible = open
-                        arrow.animate().rotation(if (open) 270f else 90f).setDuration(150L).start()
+                        VitaBridgeMotion.toggleExpand(body, open, arrow)
                     }
                     rows.addView(header.root)
                     rows.addView(body)

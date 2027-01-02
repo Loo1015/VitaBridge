@@ -7,7 +7,7 @@ import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -811,7 +811,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         }
 
     private fun ripple(background: Int, radius: Int) =
-        RippleDrawable(ColorStateList.valueOf(color(R.color.vb_teal_glow)), rounded(background, radius), null)
+        LayerDrawable(arrayOf(rounded(background, radius), VitaBridgeUiMode.quietPressDrawable(this, radius)))
 
     private fun rounded(background: Int, radius: Int) = GradientDrawable().apply {
         setColor(color(background))

@@ -176,6 +176,7 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
         title: String,
         subtitle: String? = null,
         expanded: Boolean = false,
+        body: View? = null,
         onToggle: (Boolean) -> Unit,
     ): android.widget.ImageView {
         var isExpanded = expanded
@@ -190,7 +191,16 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
             showChevron = false,
         ) {
             isExpanded = !isExpanded
-            arrow.animate().rotation(if (isExpanded) 270f else 90f).setDuration(150L).start()
+            if (body != null) {
+                VitaBridgeMotion.toggleExpand(body, isExpanded, arrow)
+            } else {
+                arrow.animate().cancel()
+                arrow.animate()
+                    .rotation(if (isExpanded) 270f else 90f)
+                    .setDuration(180L)
+                    .setInterpolator(androidx.interpolator.view.animation.FastOutSlowInInterpolator())
+                    .start()
+            }
             onToggle(isExpanded)
         }
         return arrow

@@ -783,9 +783,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             getString(R.string.vb_settings_adv_ext_title),
             getString(R.string.vb_settings_adv_ext_collapsed, extItems.size - 3),
             expanded = advExtExpanded,
+            body = extBody,
         ) { expanded ->
             advExtExpanded = expanded
-            extBody.isVisible = expanded
         }
         extItems.forEach { entry ->
             page.divider(extBody)
@@ -810,9 +810,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             getString(R.string.vb_settings_adv_diag_title),
             getString(R.string.vb_settings_adv_diag_collapsed),
             expanded = advDiagExpanded,
+            body = diagBody,
         ) { expanded ->
             advDiagExpanded = expanded
-            diagBody.isVisible = expanded
         }
         diagItems.forEach { entry ->
             page.divider(diagBody)

@@ -19,8 +19,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -377,17 +377,11 @@ object VitaBridgeRows {
         setOnCheckedChangeListener { _, value -> onChanged(value) }
     }
 
-    /** Standard Direction A hairline ripple clipped to [cornerRadiusDp]; used by rows and hosts. */
+    /** Standard restrained press feedback clipped to [cornerRadiusDp]; used by rows and hosts. */
     @JvmStatic
     @JvmOverloads
-    fun ripple(context: Context, cornerRadiusDp: Int = 0): RippleDrawable = RippleDrawable(
-        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.vb_hair)),
-        null,
-        GradientDrawable().apply {
-            setColor(android.graphics.Color.WHITE)
-            if (cornerRadiusDp > 0) cornerRadius = dp(context, cornerRadiusDp).toFloat()
-        },
-    )
+    fun ripple(context: Context, cornerRadiusDp: Int = 0): Drawable =
+        VitaBridgeUiMode.quietPressDrawable(context, cornerRadiusDp)
 
     private fun titleLabel(context: Context, title: CharSequence): TextView = TextView(context).apply {
         // Single-line bold label; the subtitle (if any) wraps freely below it.

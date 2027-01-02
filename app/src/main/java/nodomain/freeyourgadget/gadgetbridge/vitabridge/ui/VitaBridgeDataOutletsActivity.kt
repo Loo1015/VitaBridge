@@ -41,6 +41,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
@@ -1686,7 +1687,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             VitaBridgeRows.IconBadge(iconRes, R.color.vb_teal_ink, R.color.vb_teal_tint)
         }
 
-        box.addView(VitaBridgeRows.row(
+        val aiArrow = VitaBridgeRows.chevron(this, marginStartDp = 6).apply {
+            rotation = if (expanded) 270f else 90f
+        }
+        val aiBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = expanded
+        }
+        lateinit var aiHeader: VitaBridgeRows.RowHandle
+        aiHeader = VitaBridgeRows.row(
             this,
             title = getString(R.string.vb_webhook_ai_toggle_title),
             subtitle = getString(
@@ -1695,21 +1704,31 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             ),
             badge = tealBadge(R.drawable.ic_vb_code),
             value = getString(if (expanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
-            showChevron = true,
+            trailing = aiArrow,
+            showChevron = false,
         ) {
-            aiGuideExpanded = !expanded
-            renderOutletPanel()
-        }.root)
+            val nextExpanded = !(aiGuideExpanded ?: false)
+            aiGuideExpanded = nextExpanded
+            aiHeader.subtitleView?.text = getString(
+                if (nextExpanded) R.string.vb_webhook_ai_toggle_subtitle_expanded
+                else R.string.vb_webhook_ai_toggle_subtitle_collapsed,
+            )
+            aiHeader.valueView?.text = getString(
+                if (nextExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand,
+            )
+            VitaBridgeMotion.toggleExpand(aiBody, nextExpanded, aiArrow)
+        }
+        box.addView(aiHeader.root)
 
-        if (expanded) {
-            VitaBridgeSurfaces.addDivider(box)
+        run {
+            VitaBridgeSurfaces.addDivider(aiBody)
 
             val step1Tone = if (!hasUrl && !promptCopiedThisSession) {
                 VitaBridgeButtons.Tone.PRIMARY
             } else {
                 VitaBridgeButtons.Tone.TONAL
             }
-            box.addView(VitaBridgeRows.actionRow(
+            aiBody.addView(VitaBridgeRows.actionRow(
                 this,
                 title = getString(R.string.vb_webhook_ai_step1_title),
                 actionLabel = getString(R.string.vb_webhook_ai_step1_action),
@@ -1719,14 +1738,14 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             ) {
                 copyOnboardingPrompt()
             }.root)
-            VitaBridgeSurfaces.addDivider(box)
+            VitaBridgeSurfaces.addDivider(aiBody)
 
             val step2Tone = if (!hasUrl && promptCopiedThisSession) {
                 VitaBridgeButtons.Tone.PRIMARY
             } else {
                 VitaBridgeButtons.Tone.TONAL
             }
-            box.addView(VitaBridgeRows.actionRow(
+            aiBody.addView(VitaBridgeRows.actionRow(
                 this,
                 title = getString(R.string.vb_webhook_ai_step2_title),
                 actionLabel = getString(R.string.vb_webhook_ai_step2_action),
@@ -1737,7 +1756,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             ) {
                 showPasteWebhookConfigDialog()
             }.root)
-            VitaBridgeSurfaces.addDivider(box)
+            VitaBridgeSurfaces.addDivider(aiBody)
 
             val canTest = hasUrl && netEnabled && !testingWebhook
             val step3Tone = if (canTest && health.lastSuccessMs == 0L) {
@@ -1745,7 +1764,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             } else {
                 VitaBridgeButtons.Tone.SECONDARY
             }
-            box.addView(VitaBridgeRows.actionRow(
+            aiBody.addView(VitaBridgeRows.actionRow(
                 this,
                 title = getString(R.string.vb_webhook_ai_step3_title),
                 actionLabel = getString(if (testingWebhook) R.string.vb_webhook_testing else R.string.vb_webhook_ai_step3_action),
@@ -1759,9 +1778,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             ) {
                 runWebhookTestPing(showDialog = true)
             }.root)
-            VitaBridgeSurfaces.addDivider(box)
+            VitaBridgeSurfaces.addDivider(aiBody)
 
-            box.addView(VitaBridgeRows.row(
+            aiBody.addView(VitaBridgeRows.row(
                 this,
                 title = getString(R.string.vb_webhook_ai_preview_title),
                 subtitle = getString(R.string.vb_webhook_ai_preview_subtitle),
@@ -1770,6 +1789,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 showPreviewOnboardingPromptDialog()
             }.root)
         }
+        box.addView(aiBody)
 
         card.addView(box)
         outletPanel.addView(card)
@@ -2091,20 +2111,33 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }.root)
         VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(VitaBridgeRows.row(
+        val advArrow = VitaBridgeRows.chevron(this, marginStartDp = 6).apply {
+            rotation = if (advancedWebhookExpanded) 270f else 90f
+        }
+        val advBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = advancedWebhookExpanded
+        }
+        lateinit var advHeader: VitaBridgeRows.RowHandle
+        advHeader = VitaBridgeRows.row(
             this,
             title = getString(R.string.vb_webhook_advanced_title),
             subtitle = buildWebhookAdvancedSummary(prefs, secrets),
             value = getString(if (advancedWebhookExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_advanced_edit),
-            showChevron = true,
+            trailing = advArrow,
+            showChevron = false,
         ) {
             advancedWebhookExpanded = !advancedWebhookExpanded
-            renderOutletPanel()
-        }.root)
+            advHeader.valueView?.text = getString(
+                if (advancedWebhookExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_advanced_edit,
+            )
+            VitaBridgeMotion.toggleExpand(advBody, advancedWebhookExpanded, advArrow)
+        }
+        box.addView(advHeader.root)
 
-        if (advancedWebhookExpanded) {
-            VitaBridgeSurfaces.addDivider(box)
-            box.addView(VitaBridgeRows.row(this,
+        run {
+            VitaBridgeSurfaces.addDivider(advBody)
+            advBody.addView(VitaBridgeRows.row(this,
                 title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_32831e23),
                 subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
                 else if (secrets.bearerToken.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_328dc32c),
@@ -2115,8 +2148,8 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     renderAll()
                 }
             }.root)
-            VitaBridgeSurfaces.addDivider(box)
-            box.addView(VitaBridgeRows.row(this,
+            VitaBridgeSurfaces.addDivider(advBody)
+            advBody.addView(VitaBridgeRows.row(this,
                 title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c12d0c10),
                 subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
                 else if (secrets.hmacSecret.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_928d5201),
@@ -2127,9 +2160,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     renderAll()
                 }
             }.root)
-            VitaBridgeSurfaces.addDivider(box)
+            VitaBridgeSurfaces.addDivider(advBody)
 
-            box.addView(VitaBridgeRows.row(this,
+            advBody.addView(VitaBridgeRows.row(this,
                 title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58),
                 subtitle = getString(
                     R.string.vb_r2_hc_outlet_webhook_interval_sub,
@@ -2149,9 +2182,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             }.root)
 
             if (!prefs.isCloudWebhook) {
-                VitaBridgeSurfaces.addDivider(box)
+                VitaBridgeSurfaces.addDivider(advBody)
                 val isSummary = prefs.webhookPayloadMode == VitaBridgePrefs.WEBHOOK_MODE_SUMMARY
-                box.addView(VitaBridgeRows.row(
+                advBody.addView(VitaBridgeRows.row(
                     this,
                     title = getString(R.string.vb_webhook_payload_mode_title),
                     subtitle = getString(
@@ -2187,7 +2220,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 }.root)
 
                 if (!isSummary) {
-                    VitaBridgeSurfaces.addDivider(box)
+                    VitaBridgeSurfaces.addDivider(advBody)
                     val filterable = VitaBridgePrefs.WEBHOOK_FILTERABLE_RECORD_TYPES
                     val excluded = prefs.webhookExcludedRecordTypes.intersect(filterable.toSet())
                     val excludedSub = if (excluded.isEmpty()) {
@@ -2199,7 +2232,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                             filterable.filter { it in excluded }.joinToString(" · ") { webhookRecordTypeLabel(it) },
                         )
                     }
-                    box.addView(VitaBridgeRows.row(
+                    advBody.addView(VitaBridgeRows.row(
                         this,
                         title = getString(R.string.vb_webhook_excluded_types_title),
                         subtitle = excludedSub,
@@ -2220,6 +2253,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 }
             }
         }
+        box.addView(advBody)
 
         box.addView(statusContainer)
 

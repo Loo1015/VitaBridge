@@ -508,7 +508,13 @@ object VitaBridgePreferenceStyler {
         view.setPaddingRelative(dp(16), dp(11), dp(14), dp(11))
 
         if (view.isClickable && view.isEnabled && spec.kind != RowKind.INFO) {
-            VitaBridgeUiMode.applyRippleForeground(view)
+            VitaBridgeUiMode.applyQuietPressForeground(
+                view,
+                if (isStart) 20f else 0f,
+                if (isStart) 20f else 0f,
+                if (isEnd) 20f else 0f,
+                if (isEnd) 20f else 0f,
+            )
         } else {
             view.foreground = null
         }
@@ -547,7 +553,11 @@ object VitaBridgePreferenceStyler {
         }
 
         when (spec.kind) {
-            RowKind.NAVIGATION -> setTrailingChevron(ctx, widgetFrame)
+            RowKind.NAVIGATION -> {
+                val isDisclosure = pref?.key?.let { it.startsWith("vb_") && it.endsWith("_toggle") } == true
+                val expanded = if (isDisclosure) isDisclosureExpanded(rv, pos, pref) else null
+                setTrailingChevron(ctx, widgetFrame, disclosureExpanded = expanded)
+            }
             RowKind.ACTION -> setTrailingActionPill(
                 ctx,
                 widgetFrame,
@@ -656,22 +666,45 @@ object VitaBridgePreferenceStyler {
         return false
     }
 
-    private fun setTrailingChevron(ctx: Context, widgetFrame: ViewGroup) {
+    private fun isDisclosureExpanded(rv: RecyclerView, pos: Int, pref: Preference?): Boolean {
+        val key = pref?.key ?: return false
+        val parentGroup = pref.parent ?: return false
+        if (parentGroup.preferenceCount <= 1) return false
+        val nextVisible = (0 until parentGroup.preferenceCount)
+            .map { parentGroup.getPreference(it) }
+            .any { it.key != key && it.isVisible }
+        return nextVisible
+    }
+
+    private fun setTrailingChevron(ctx: Context, widgetFrame: ViewGroup, disclosureExpanded: Boolean? = null) {
         widgetFrame.visibility = View.VISIBLE
         val existing = widgetFrame.findViewWithTag<View?>(TRAILING_WIDGET_TAG)
-        if (existing is ImageView) {
+        val chev = if (existing is ImageView) {
             existing.visibility = View.VISIBLE
-            return
+            existing
+        } else {
+            if (existing != null) widgetFrame.removeView(existing)
+            val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+            VitaBridgeRows.chevron(ctx, marginStartDp = 0).apply {
+                tag = TRAILING_WIDGET_TAG
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            }.also { widgetFrame.addView(it) }
         }
-        if (existing != null) widgetFrame.removeView(existing)
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val chev = VitaBridgeRows.chevron(ctx, marginStartDp = 0).apply {
-            tag = TRAILING_WIDGET_TAG
-            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                gravity = Gravity.CENTER_VERTICAL
+        val targetRotation = when (disclosureExpanded) {
+            true -> 270f
+            false -> 90f
+            null -> 0f
+        }
+        if (chev.rotation != targetRotation) {
+            if (disclosureExpanded != null && chev.isAttachedToWindow) {
+                chev.animate().cancel()
+                chev.animate().rotation(targetRotation).setDuration(180L).start()
+            } else {
+                chev.rotation = targetRotation
             }
         }
-        widgetFrame.addView(chev)
     }
 
     private fun setTrailingActionPill(ctx: Context, widgetFrame: ViewGroup, label: String, danger: Boolean) {

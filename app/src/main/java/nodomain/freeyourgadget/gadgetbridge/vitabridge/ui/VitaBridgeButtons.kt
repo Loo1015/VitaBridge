@@ -321,22 +321,6 @@ object VitaBridgeButtons {
         }
     }
 
-    internal fun quietFeedback(context: Context, radiusDp: Int): StateListDrawable {
-        val ink = ContextCompat.getColor(context, R.color.vb_ink)
-        val radius = VitaBridgeUiMode.dp(context, radiusDp).toFloat()
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_enabled, android.R.attr.state_focused),
-                GradientDrawable().apply {
-                    cornerRadius = radius
-                    setColor(Color.TRANSPARENT)
-                    setStroke(VitaBridgeUiMode.dp(context, 1), ink)
-                })
-            addState(intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed),
-                GradientDrawable().apply {
-                    cornerRadius = radius
-                    setColor(Color.argb(20, Color.red(ink), Color.green(ink), Color.blue(ink)))
-                })
-            addState(intArrayOf(), GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-        }
-    }
+    internal fun quietFeedback(context: Context, radiusDp: Int): StateListDrawable =
+        VitaBridgeUiMode.quietPressDrawable(context, radiusDp)
 }

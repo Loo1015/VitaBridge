@@ -624,7 +624,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         ) {
             if (submitting) return@row
             advancedServerExpanded = !advancedServerExpanded
-            detailsContainer.isVisible = advancedServerExpanded
+            VitaBridgeMotion.toggleExpand(detailsContainer, advancedServerExpanded)
             headerHandle.valueView?.text = getString(
                 if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand,
             )

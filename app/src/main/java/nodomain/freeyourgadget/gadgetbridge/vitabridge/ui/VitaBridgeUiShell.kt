@@ -22,11 +22,12 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -99,19 +100,66 @@ object VitaBridgeUiMode {
     }
 
     @JvmStatic
-    fun applyRippleForeground(view: View, cornerRadiusDp: Int = 0) {
-        val ctx = view.context
-        val mask = GradientDrawable().apply {
-            setColor(Color.WHITE)
-            if (cornerRadiusDp > 0) {
-                cornerRadius = dp(ctx, cornerRadiusDp).toFloat()
-            }
-        }
-        view.foreground = RippleDrawable(
-            ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.vb_hair)),
-            null,
-            mask
+    @JvmOverloads
+    fun quietPressDrawable(context: Context, cornerRadiusDp: Int = 0): StateListDrawable {
+        val r = cornerRadiusDp.toFloat()
+        return quietPressDrawable(context, r, r, r, r)
+    }
+
+    @JvmStatic
+    fun quietPressDrawable(
+        context: Context,
+        topLeftDp: Float,
+        topRightDp: Float,
+        bottomRightDp: Float,
+        bottomLeftDp: Float,
+    ): StateListDrawable {
+        val d = context.resources.displayMetrics.density
+        val radii = floatArrayOf(
+            topLeftDp * d, topLeftDp * d,
+            topRightDp * d, topRightDp * d,
+            bottomRightDp * d, bottomRightDp * d,
+            bottomLeftDp * d, bottomLeftDp * d,
         )
+        val ink = ContextCompat.getColor(context, R.color.vb_ink)
+        val pressTint = ContextCompat.getColor(context, R.color.vb_press_tint)
+        return StateListDrawable().apply {
+            setEnterFadeDuration(50)
+            setExitFadeDuration(120)
+            addState(
+                intArrayOf(android.R.attr.state_enabled, android.R.attr.state_focused),
+                GradientDrawable().apply {
+                    cornerRadii = radii
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(context, 1).coerceAtLeast(1), ColorUtils.setAlphaComponent(ink, 90))
+                },
+            )
+            addState(
+                intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed),
+                GradientDrawable().apply {
+                    cornerRadii = radii
+                    setColor(pressTint)
+                },
+            )
+            addState(intArrayOf(), GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun applyRippleForeground(view: View, cornerRadiusDp: Int = 0) {
+        view.foreground = quietPressDrawable(view.context, cornerRadiusDp)
+    }
+
+    @JvmStatic
+    fun applyQuietPressForeground(
+        view: View,
+        topLeftDp: Float,
+        topRightDp: Float,
+        bottomRightDp: Float,
+        bottomLeftDp: Float,
+    ) {
+        view.foreground = quietPressDrawable(view.context, topLeftDp, topRightDp, bottomRightDp, bottomLeftDp)
     }
 
     @JvmStatic

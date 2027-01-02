@@ -29,6 +29,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMotion
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
@@ -90,8 +91,7 @@ object VitaBridgeDeviceTilePickerSheet {
                 showChevron = false,
             ) {
                 val expanded = !body.isVisible
-                body.isVisible = expanded
-                arrow.animate().rotation(if (expanded) 270f else 90f).setDuration(150L).start()
+                VitaBridgeMotion.toggleExpand(body, expanded, arrow)
             }
             rows.addView(toggleRow.root)
             info.forEach { status ->

@@ -1,10 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="?attr/colorControlHighlight">
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="50"
+    android:exitFadeDuration="120">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="?attr/deviceCardIconTile" />
+                    <corners android:radius="14dp" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/vb_press_tint" />
+                    <corners android:radius="14dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="?attr/deviceCardIconTile" />
             <corners android:radius="14dp" />
         </shape>
     </item>
-</ripple>
+</selector>

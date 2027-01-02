@@ -150,7 +150,7 @@
                     android:id="@+id/vb_today_btn_prev_week"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/vb_press_circle"
                     android:clickable="true"
                     android:contentDescription="@string/vb_r2_tdy_prev_week"
                     android:focusable="true">
@@ -179,7 +179,7 @@
                     android:id="@+id/vb_today_btn_next_week"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/vb_press_circle"
                     android:clickable="true"
                     android:contentDescription="@string/vb_r2_tdy_next_week"
                     android:focusable="true">
@@ -259,7 +259,7 @@
                         android:id="@+id/vb_today_preset_hint_close"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="@drawable/vb_press_circle"
                         android:clickable="true"
                         android:contentDescription="@string/vb_r2_tdy_close_hint"
                         android:focusable="true"

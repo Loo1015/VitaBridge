@@ -5,7 +5,7 @@
     android:id="@+id/list_item_parent_layout"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:foreground="?android:attr/selectableItemBackground"
+    android:foreground="@drawable/vb_press_surface"
     android:orientation="vertical">
 
     <LinearLayout

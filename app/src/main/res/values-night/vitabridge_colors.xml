@@ -6,6 +6,7 @@
     <color name="vb_sheet">#14232D</color>
     <color name="vb_sunk">#1D2E3A</color>
     <color name="vb_hair">#243642</color>
+    <color name="vb_press_tint">#1AF1F5F9</color>
 
     <color name="vb_ink">#E8EEF2</color>
     <color name="vb_ink2">#A9B8C2</color>
